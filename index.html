@@ -14,12 +14,20 @@ let c=cvs.getContext('2d',{alpha:false}), W,H,scale,portrait,coarse,phase='home'
 const PI=Math.PI,TAU=PI*2,{sin,cos,abs,min,max,floor,sqrt,pow}=Math,clamp=(x,a,b)=>max(a,min(b,x)),mod=(x,d)=>((x%d)+d)%d,mix=(a,b,t)=>a+(b-a)*t,ink='#092446',navy='#092f58',white='#fff',yellow='#ffda35';
 const colors=[['#ff4536','#b41326','#ff8c52','#f32325'],['#16caff','#0757bd','#77faff','#1684fc'],['#af71ff','#5a24ac','#f4a5ff','#8d42f4'],['#69ed80','#008360','#ddff6e','#12c978']];
 const worlds=[
-{name:'晴空海湾',level:'简单',sky:['#1686ed','#56d6ff','#fff8c2'],sea:['#078bd8','#1bd7e3','#a4fff1'],cliff:['#6bcde7','#398fc2','#93e26a','#1ebb89'],grass:['#b1e843','#66cc55'],sand:'#ffe29c',road:['#586883','#61708a'],edge:'#f04a45',cloud:'#ffffff',shade:'#c2ebff',sun:'#fffdd7',mist:'#b7eeff',pace:35.8},
-{name:'落日环港',level:'进阶',sky:['#6254c9','#ff8a88','#ffe692'],sea:['#7359bf','#dd77ad','#ffbc8b'],cliff:['#cb75a1','#815699','#ffbe68','#c14f66'],grass:['#ffaf43','#eb6d55'],sand:'#ffd579',road:['#654f72','#705a79'],edge:'#ff6f36',cloud:'#fff1cc',shade:'#ffb99e',sun:'#fff5ad',mist:'#ffd29c',pace:39.4},
-{name:'星夜灯塔',level:'挑战',sky:['#0b1252','#2b3c9e','#e375cb'],sea:['#213897','#146ccc','#4bd8ed'],cliff:['#524eac','#272c76','#5999df','#25599e'],grass:['#3584bd','#215396'],sand:'#6d84d9',road:['#30385a','#363f66'],edge:'#fa3b8c',cloud:'#c5a7ff',shade:'#6d69cb',sun:'#fffee3',mist:'#826fe1',pace:42.2}];
+{name:'晴空海湾',level:'简单',sky:['#1686ed','#56d6ff','#fff8c2'],sea:['#078bd8','#1bd7e3','#a4fff1'],cliff:['#6bcde7','#398fc2','#93e26a','#1ebb89'],grass:['#b1e843','#66cc55'],sand:'#ffe29c',road:['#586883','#61708a'],edge:'#f04a45',cloud:'#ffffff',shade:'#c2ebff',sun:'#fffdd7',mist:'#b7eeff'},
+{name:'落日环港',level:'进阶',sky:['#6254c9','#ff8a88','#ffe692'],sea:['#7359bf','#dd77ad','#ffbc8b'],cliff:['#cb75a1','#815699','#ffbe68','#c14f66'],grass:['#ffaf43','#eb6d55'],sand:'#ffd579',road:['#654f72','#705a79'],edge:'#ff6f36',cloud:'#fff1cc',shade:'#ffb99e',sun:'#fff5ad',mist:'#ffd29c'},
+{name:'星夜灯塔',level:'挑战',sky:['#0b1252','#2b3c9e','#e375cb'],sea:['#213897','#146ccc','#4bd8ed'],cliff:['#524eac','#272c76','#5999df','#25599e'],grass:['#3584bd','#215396'],sand:'#6d84d9',road:['#30385a','#363f66'],edge:'#fa3b8c',cloud:'#c5a7ff',shade:'#6d69cb',sun:'#fffee3',mist:'#826fe1'}];
+// Bot profiles are independent of the circuit and never change the player's physics.
+const botProfiles=[
+ {name:'Easy',color:'#66f6a6',hint:'起步慢，过弯减速多',pace:30.8,accel:10.4,delay:.45,corner:136,pursuit:.040,catchUp:2.4,easeOff:4.6,pads:0},
+ {name:'Normal',color:'#58dbff',hint:'速度适中，适合熟悉赛道',pace:37.5,accel:12.7,delay:.20,corner:96,pursuit:.066,catchUp:4.6,easeOff:3.8,pads:0},
+ {name:'Hard',color:'#ffb542',hint:'出弯更快，会争抢加速带',pace:40.8,accel:14.3,delay:.12,corner:68,pursuit:.074,catchUp:5,easeOff:2.1,pads:.57},
+ {name:'Expert',color:'#ff7885',hint:'高速过弯，主动对准加速带',pace:44,accel:16.2,delay:.06,corner:43,pursuit:.081,catchUp:5.5,easeOff:1.05,pads:.94}
+];
+let difficulty=1,raceLevel=botProfiles[1];
 let env=worlds[0],records=[0,0,0],lapRecords=[0,0,0];
-function load(){try{let s=JSON.parse(localStorage.getItem('tidalkart-v1'));if(s){paint=colors[s.paint]?s.paint:0;track=worlds[s.track]?s.track:0;env=worlds[track];sound=s.sound!==false;music=s.music===undefined?sound:s.music!==false;records=s.records||records;lapRecords=s.laps||lapRecords}}catch{}}
-function save(){try{localStorage.setItem('tidalkart-v1',JSON.stringify({paint,track,sound,music,records,laps:lapRecords}))}catch{}}
+function load(){try{let s=JSON.parse(localStorage.getItem('tidalkart-v1'));if(s){difficulty=Number.isInteger(s.difficulty)&&botProfiles[s.difficulty]?s.difficulty:1;paint=colors[s.paint]?s.paint:0;track=worlds[s.track]?s.track:0;env=worlds[track];sound=s.sound!==false;music=s.music===undefined?sound:s.music!==false;records=s.records||records;lapRecords=s.laps||lapRecords}}catch{}}
+function save(){try{localStorage.setItem('tidalkart-v1',JSON.stringify({paint,track,difficulty,sound,music,records,laps:lapRecords}))}catch{}}
 function resize(){
  const w=innerWidth,h=innerHeight;portrait=w/h<1.13;coarse=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
  const unit=portrait?min(w/860,h/1320):min(h/900,w/1420);
@@ -303,6 +311,7 @@ function icon(type,x,y,s,col=white){
  case 'close':line('M-13 -13 L13 13 M13 -13 L-13 13',col,6);break;
  case 'pause':box(-15,-18,11,36,3,col);box(4,-18,11,36,3,col);break;
  case 'flag':push(-16,-17,1,.18);line('M0 0 V39',col,4);rect(1,0,35,24,col);check(1,0,35,24,5,3,null,'#fff');pop();break;
+ case 'skill':difficultyBars(0,0,1,difficulty);break;
  case 'map':line('M-19 -13 L-6 -18 7 -13 20 -18 V14 L7 19 -6 14 -19 19Z M-6 -18 V14 M7 -13 V19',col,4);break;
  case 'best':path('M-12 -16 H12 V-6 Q12 8 0 10 Q-12 8 -12 -6Z',col);line('M-12 -12 H-20 Q-20 1 -10 1 M12 -12 H20 Q20 1 11 1 M0 5 V16 M-10 18 H10',col,4);break;
  case 'ok':line('M-14 1 L-4 11 15 -12',col,6);break;
@@ -328,7 +337,8 @@ function button(id,label,x,y,w,h,primary,fn,sym='',fs=0){
  if(primary){push();let q=new Path2D();q.roundRect(-w/2,-h/2,w,h-8,r);c.clip(q);fade(.14);check(w*.245,-h/2,h*1.4,h,6,4,white,null);pop()}
  c.transform(1,0,.11,1,0,0);
  const col=primary?ink:white,size=fs||h*.43;
- if(sym)icon(sym,-size*(label.length*.52+.42),-3,size*1.12,col);
+ if(sym==='skill')icon(sym,-w*.377,-3,size);
+ else if(sym)icon(sym,-size*(label.length*.52+.42),-3,size*1.12,col);
  txt(label,sym?size*.62:0,-2,size,col,'center',fontCN,900,col,size*.034);pop();
  reg(id,label,x,y,w,h,fn)
 }
@@ -354,8 +364,10 @@ function home(){
  let lx=portrait?mid:mid-391*s,ly=portrait?H*.209:H*.324;
  push(lx,ly,u*(portrait?.946:1));sprite('logo',0,0,804,485,404,234,()=>{push(71,42);logo();pop()},1.5);pop();
  let bx=portrait?mid:lx-11*s,by=portrait?H*.805:H*.654;
- button('start','开始比赛',bx,by,436*u,111*u,true,start,'flag',50*u);
- button('track',e.name,bx,by+133*u,357*u,78*u,false,()=>{panel='tracks'},'map',34*u);
+ let group=portrait?1.14:1;
+ button('start','开始比赛',bx,by,510*u*group,111*u,true,start,'flag',50*u);
+ button('track',e.name,bx-137*u*group,by+131*u,236*u*group,84*u,false,()=>{panel='tracks'},'map',31*u*group);
+ button('difficulty','Bot '+botProfiles[difficulty].name,bx+126*u*group,by+131*u,258*u*group,84*u,false,()=>{panel='difficulty'},'skill',28*u*group);
  if(records[track]){push(bx,by+218*u,u);icon('best',-104,0,28,yellow);txt('最佳  '+timeStr(records[track]),14,0,24,white,'center',fontCN,800,ink,5);pop()}
  let px=heroX,py=portrait?H*.708:H*.912;
  push(px,py,u);box(-176,-39,352,78,39,'#08264bef','#ffffffa8',3);icon('paint',-127,0,40);
@@ -430,10 +442,10 @@ function field(s,k){let i=floor(s);return mix(course.at(i)[k],course.at(i+1)[k],
 function heading(s){let i=floor(s),a=course.at(i).a;return a+angleDiff(course.at(i+1).a,a)*(s-i)}
 function resetKeys(){keys={};touchKeys={};pressed={}}
 function start(){
- panel='';resetKeys();course=circuits[track];env=worlds[track];course.items.forEach(o=>o.taken=-2);
+ panel='';resetKeys();raceLevel=botProfiles[difficulty];course=circuits[track];env=worlds[track];course.items.forEach(o=>o.taken=-2);
  raceTime=lapTime=finishTime=0;laps=[];rank=6;countdown=3.15;prevCount=4;toastT=shake=0;sparks=[];newBest=false;
  cars=[];let palette=[1,4,2,3,5,0].filter(i=>i!==paint);
- for(let i=0;i<6;i++)cars.push({id:i,color:i?palette[i-1]:paint,dist:-25+i*4.55,x:i?((i%2?1:-1)*2.63):0,v:0,dir:0,vx:0,boost:0,charge:0,drift:false,coins:0,hit:0,off:false,finished:0,pace:env.pace-(i-1)*1.19,seed:i*2.71});
+ for(let i=0;i<6;i++)cars.push({id:i,color:i?palette[i-1]:paint,dist:-25+i*4.55,x:i?((i%2?1:-1)*2.63):0,v:0,dir:0,vx:0,boost:0,charge:0,drift:false,coins:0,hit:0,off:false,finished:0,pace:raceLevel.pace-(i-1)*1.19,seed:i*2.71});
  P=cars[0];camX=P.x;camHeading=heading(P.dist);phase='count';statusEl.textContent='准备发车';audioInit()
 }
 function goHome(){phase='home';panel='';resetKeys();audioFrame();statusEl.textContent='主菜单'}
@@ -481,14 +493,26 @@ function update(dt){
  for(let r of cars.slice(1)){
  if(r.finished)continue;
  let k=field(r.dist+10,'bend'),tgt=clamp(sin(r.dist*.018+r.seed)*2.6+sin(r.seed)*1.8+k*57,-5.7,5.7);
- if(abs(r.dist-P.dist)<6&&abs(tgt-P.x)<2)tgt=clamp(P.x+Math.sign(r.x-P.x||1)*2.65,-6,6);
+ if(raceLevel.pads){
+  const here=mod(r.dist,course.L);
+  for(const pad of course.items){
+   if(pad.type!=='pad')continue;
+   const distance=mod(pad.s-here,course.L);
+   if(distance<43){tgt=mix(tgt,pad.x,raceLevel.pads*min(1,(43-distance)/14));break}
+  }
+ }
+ if(abs(r.dist-P.dist)<9&&(abs(tgt-P.x)<2.4||abs(r.x-P.x)<2.25)){
+  const side=abs(P.x)>4.5?-Math.sign(P.x):Math.sign(r.x-P.x||1);
+  tgt=clamp(P.x+side*3.25,-6,6)
+ }
  for(let b of cars.slice(1))if(b!==r&&b.dist>r.dist&&b.dist-r.dist<7&&abs(b.x-r.x)<2.8)tgt=clamp(b.x+(r.x<b.x?-3:3),-6,6);
  let dv=clamp((tgt-r.x)*1.38,-5.7,5.7);
  r.x+=dv*dt*min(1,r.v*.11);r.dir=dv/9;
- let target=r.pace+sin(r.dist*.035+r.seed)*1.5-abs(k)*90+clamp((P.dist-r.dist)*.081,-3.85,5.95);
+ const chase=clamp((P.dist-r.dist)*raceLevel.pursuit,-raceLevel.easeOff,raceLevel.catchUp);
+ let target=r.pace+sin(r.dist*.035+r.seed)*1.5-abs(k)*raceLevel.corner+chase;
  r.boost=max(0,r.boost-dt);
  if(r.boost>0)target+=7;
- if(raceTime>.14+r.id*.056)r.v+=clamp(target-r.v,-9*dt,(12.7+cos(r.seed)*1.1)*dt);
+ if(raceTime>raceLevel.delay+r.id*.056)r.v+=clamp(min(target,49.5)-r.v,-9*dt,(raceLevel.accel+cos(r.seed)*1.1)*dt);
  r.dist+=r.v*dt;
  if(r.dist>=course.L*3)r.finished=raceTime-(r.dist-course.L*3)/max(.01,r.v);
  let ds=mod(r.dist-P.dist+course.L*.5,course.L)-course.L*.5;
@@ -1020,6 +1044,35 @@ function helpPanel(){
  pop();
  button('got','知道了',X(0),Y(285),330*u,77*u,true,()=>panel='')
 }
+function difficultyBars(x,y,s,level){
+ push(x,y,s);
+ for(let j=0;j<4;j++){
+  const h=11+j*9;
+  box(-22+j*12,19-h,9,h,2.4,j<=level?botProfiles[level].color:'#416588')
+ }
+ pop()
+}
+function chooseLevel(i){
+ difficulty=i;panel='';save();statusEl.textContent='Bot 难度已设为 '+botProfiles[i].name
+}
+function difficultyPanel(){
+ const {u,X,Y}=sheet('Bot 难度',740,752);
+ bubble('close','close','返回',X(296),Y(-306),31*u,()=>panel='');
+ for(let i=0;i<4;i++){
+  const level=botProfiles[i],id='level'+i,y=-161+i*141,on=difficulty===i,active=hover===id;
+  push(X(0),Y(y),u*(pressed[id]?.99:active?1.022:1));
+  box(-318,-59,636,123,24,ink);
+  box(-318,-62,636,119,24,on?'#14476c':active?'#154268':'#071f42',on?yellow:active?white:'#537ea7',on?5:2);
+  box(-298,-43,82,82,18,'#051a35');
+  difficultyBars(-257,-1,1.22,i);
+  txt(level.name,-188,-20,37,level.color,'left',fontN,900,'',0,true);
+  txt(level.hint,-187,23,24,'#e1f5ff','left',fontCN,600);
+  circle(256,-2,23,on?yellow:ink,on?yellow:'#6894be',3);
+  if(on)icon('ok',256,-2,31,ink);
+  pop();
+  reg(id,level.name,X(0),Y(y),636*u,123*u,()=>chooseLevel(i))
+ }
+}
 function tracksPanel(){
  const {u,X,Y}=sheet('选择赛道',758,782);
  bubble('close','close','返回',X(305),Y(-317),30*u,()=>panel='');
@@ -1029,7 +1082,7 @@ function tracksPanel(){
  box(-327,-85,654,170,22,active?'#265a86':'#071f42',on?yellow:'#72aacc',on?6:2);
  push();let p=new Path2D();p.roundRect(-316,-74,205,148,15);c.clip(p);
  push(-316,-74);sprite('mini'+i,0,0,205,148,0,0,()=>{vista(e,205,100,50,0);lighthouse(150,112,.42,e);palm(24,144,.355,.2);boat(93,129,.39,e)},2);pop();pop();
- txt(e.name,-87,-39,33,white,'left');txt(e.level+'    '+circuits[i].L+' m  ×  3',-85,6,23,'#91e8ff','left');
+ txt(e.name,-87,-39,33,white,'left');txt(e.level+'赛道'+'   '+circuits[i].L+' m × 3',-85,6,21,'#91e8ff','left');
  txt('最佳  '+(records[i]?timeStr(records[i]):'--:--.--'),-85,48,22,on?yellow:'#d3e6ff','left');
  miniMap(circuits[i],224,2,126,false);
  if(on){circle(306,-65,21,yellow);icon('ok',306,-65,28,ink)}pop();
@@ -1039,6 +1092,7 @@ function tracksPanel(){
 function pausePanel(){
  let {u,X,Y}=sheet('比赛暂停',627,621);
  soundButton(X(232),Y(-234),31*u);musicButton(X(-232),Y(-234),31*u);
+ txt(env.name+'   ·   Bot '+raceLevel.name,X(0),Y(-175),24*u,raceLevel.color);
  button('resume','继续比赛',X(0),Y(-101),400*u,84*u,true,pause);
  button('retry','重新开始',X(0),Y(11),400*u,78*u,false,start);
  button('controls','操作说明',X(0),Y(114),400*u,78*u,false,()=>panel='help');
@@ -1051,7 +1105,7 @@ function finishPanel(){
  box(-300,-239,600,134,24,'#041c3b');icon('best',-241,-172,66,yellow);
  txt('第 '+finalRank+' 名',-116,-171,43,yellow);
  txt(timeStr(finishTime),132,-172,44,white,'center',fontN);
- txt(env.name+'   ·   '+(newBest?'个人新纪录！':'最佳成绩  '+timeStr(records[track])),0,-60,27,newBest?yellow:'#a1f8ff');
+ txt(env.name+'   ·   '+raceLevel.name+'   ·   '+(newBest?'赛道新纪录！':'最佳  '+timeStr(records[track])),0,-60,24,newBest?yellow:'#a1f8ff');
  for(let i=0;i<laps.length;i++){
  let y=i*58+4;
  box(-287,y-24,573,48,13,'#ffffff0e');
@@ -1072,7 +1126,7 @@ function draw(){
  push();if(shake>0)c.translate(10*shake*sin(now*94),10*shake*cos(now*83));
  trackScene();pop();hud()
  }
- if(panel==='help')helpPanel();else if(panel==='tracks')tracksPanel();else if(phase==='paused')pausePanel();else if(phase==='finish')finishPanel()
+ if(panel==='help')helpPanel();else if(panel==='tracks')tracksPanel();else if(panel==='difficulty')difficultyPanel();else if(phase==='paused')pausePanel();else if(phase==='finish')finishPanel()
 }
 
 // Browser bindings
@@ -1083,6 +1137,8 @@ function syncUI(){
  for(const r of regions){
  const b=document.createElement('button');
  b.type='button';b.setAttribute('aria-label',r.label);b.dataset.id=r.id;
+ if(panel==='difficulty'&&r.id.startsWith('level'))b.setAttribute('aria-pressed',String(r.id==='level'+difficulty));
+ if(r.id==='difficulty')b.title='选择 Bot 难度';
  if(r.id==='music'||r.id==='sound')b.title=r.label+(r.id==='music'?' (B)':' (M)');
  Object.assign(b.style,{left:r.x/W*100+'%',top:r.y/H*100+'%',width:r.w/W*100+'%',height:r.h/H*100+'%'});
  b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hover=r.id});
@@ -1109,6 +1165,9 @@ const mapKeys={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',ArrowLeft
 window.addEventListener('keydown',e=>{
  if(e.metaKey||e.altKey||e.ctrlKey)return;
  if((e.code==='Enter'||e.code==='Space')&&document.activeElement?.tagName==='BUTTON'&&!document.activeElement.dataset.id.match(/^(left|right|drift|brake)$/))return;
+if(panel==='difficulty'&&/^(Digit|Numpad)[1-4]$/.test(e.code)){
+  e.preventDefault();chooseLevel(Number(e.code.slice(-1))-1);render();return
+ }
  let id=mapKeys[e.code];
  if(!id&&!['Escape','Enter','KeyP','KeyM','KeyB'].includes(e.code))return;
  e.preventDefault();if(e.repeat)return;
